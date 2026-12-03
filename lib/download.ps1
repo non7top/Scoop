@@ -833,15 +833,22 @@ function hash_for_url($manifest, $url, $arch) {
     @($hashes)[$index]
 }
 
+function Get-ProvenanceCommand {
+    # The 'scoop provenance' command: built in, or installed into the shims folder as an external command.
+    foreach ($path in "$PSScriptRoot\..\libexec\scoop-provenance.ps1", "$scoopdir\shims\scoop-provenance.ps1") {
+        if (Test-Path $path) { return $path }
+    }
+    return $null
+}
+
 function Invoke-ProvenanceCheck($app, $bucket, $url, $file, $hash) {
     # Optional check of which GitHub repository built a download, run right after the hash check.
     # It is done by the external 'scoop provenance' command; returns $false when the install must stop.
     $policy = get_config PROVENANCE 'off'
     if ($policy -notin 'warn', 'enforce') { return $true }
 
-    $cmd = "$PSScriptRoot\..\libexec\scoop-provenance.ps1"
-    if (!(Test-Path $cmd)) { $cmd = "$scoopdir\shims\scoop-provenance.ps1" }
-    if (!(Test-Path $cmd)) {
+    $cmd = Get-ProvenanceCommand
+    if (!$cmd) {
         if ($policy -eq 'enforce') {
             error "'provenance' is set to 'enforce', but the 'scoop provenance' command is not installed."
             return $false

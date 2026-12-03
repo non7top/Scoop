@@ -196,10 +196,7 @@ Describe 'Get-GitHubToken' -Tag 'Scoop' {
 
 Describe 'Invoke-ProvenanceCheck' -Tag 'Scoop' {
     BeforeAll {
-        $script:scoopdir = $TestDrive
-        $shims = Join-Path $TestDrive 'shims'
-        New-Item -ItemType Directory -Path $shims -Force | Out-Null
-        $script:fakeCmd = Join-Path $shims 'scoop-provenance.ps1'
+        $script:fakeCmd = Join-Path $TestDrive 'scoop-provenance.ps1'
         $script:calls = Join-Path $TestDrive 'calls.txt'
         Mock error { }
         Mock warn { }
@@ -208,6 +205,7 @@ Describe 'Invoke-ProvenanceCheck' -Tag 'Scoop' {
 
     BeforeEach {
         Remove-Item -Path $script:calls, $script:fakeCmd -ErrorAction Ignore
+        Mock Get-ProvenanceCommand { if (Test-Path $script:fakeCmd) { $script:fakeCmd } }
         Remove-Variable -Name provenanceMissingWarned -Scope Script -ErrorAction Ignore
     }
 
@@ -216,6 +214,7 @@ Describe 'Invoke-ProvenanceCheck' -Tag 'Scoop' {
         Set-Content -Path $script:fakeCmd -Value "Add-Content '$($script:calls)' 'called'; exit 2"
         Invoke-ProvenanceCheck 'app' 'main' 'https://example.org/a.zip' 'C:\a.zip' 'abc' | Should-BeTrue
         Test-Path $script:calls | Should-BeFalse
+        Should-Invoke -CommandName Get-ProvenanceCommand -Times 0 -Exactly
     }
 
     It 'passes the file, url, hash and policy to the command and goes on when it succeeds' {
