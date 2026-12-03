@@ -103,6 +103,13 @@
 #       $env:SCOOP_GH_TOKEN overrides it; otherwise Scoop falls back to
 #       $env:GH_TOKEN, $env:GITHUB_TOKEN and then 'gh auth token'.
 #
+# provenance: off|warn|enforce
+#       Right after the hash check, ask the external 'scoop provenance' command which GitHub
+#       repository built a download, using its Sigstore attestation. 'warn' prints one line per file
+#       and goes on; 'enforce' stops the install when the file fails the check. Downloads that are
+#       not GitHub release assets, or have no attestation, are not failures.
+#       (Default is off)
+#
 # virustotal_api_key:
 #       API key used for uploading/scanning files using virustotal.
 #       See: 'https://support.virustotal.com/hc/en-us/articles/115002088769-Please-give-me-an-API-key'
