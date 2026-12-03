@@ -193,3 +193,55 @@ Describe 'Get-GitHubToken' -Tag 'Scoop' {
         & { Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; Get-GitHubToken } | Should-Be 'gho_FROM_CLI'
     }
 }
+
+Describe 'Invoke-ProvenanceCheck' -Tag 'Scoop' {
+    BeforeAll {
+        $script:scoopdir = $TestDrive
+        $shims = Join-Path $TestDrive 'shims'
+        New-Item -ItemType Directory -Path $shims -Force | Out-Null
+        $script:fakeCmd = Join-Path $shims 'scoop-provenance.ps1'
+        $script:calls = Join-Path $TestDrive 'calls.txt'
+        Mock error { }
+        Mock warn { }
+        Mock show_app { 'fake' }
+    }
+
+    BeforeEach {
+        Remove-Item -Path $script:calls, $script:fakeCmd -ErrorAction Ignore
+        Remove-Variable -Name provenanceMissingWarned -Scope Script -ErrorAction Ignore
+    }
+
+    It 'does nothing unless the policy is warn or enforce' {
+        Mock get_config { 'off' }
+        Set-Content -Path $script:fakeCmd -Value "Add-Content '$($script:calls)' 'called'; exit 2"
+        Invoke-ProvenanceCheck 'app' 'main' 'https://example.org/a.zip' 'C:\a.zip' 'abc' | Should-BeTrue
+        Test-Path $script:calls | Should-BeFalse
+    }
+
+    It 'passes the file, url, hash and policy to the command and goes on when it succeeds' {
+        Mock get_config { 'warn' }
+        Set-Content -Path $script:fakeCmd -Value "Add-Content '$($script:calls)' (`$args -join ' '); exit 0"
+        Invoke-ProvenanceCheck 'app' 'main' 'https://example.org/a.zip' 'C:\a.zip' 'abc' | Should-BeTrue
+        Get-Content $script:calls | Should-Be 'check-file C:\a.zip --url https://example.org/a.zip --sha256 abc --policy warn'
+    }
+
+    It 'stops the install when the command exits with 2' {
+        Mock get_config { 'enforce' }
+        Set-Content -Path $script:fakeCmd -Value 'exit 2'
+        Invoke-ProvenanceCheck 'app' 'main' 'https://example.org/a.zip' 'C:\a.zip' 'abc' | Should-BeFalse
+        Should-Invoke -CommandName error -Times 1 -Exactly
+    }
+
+    It 'stops under enforce when the command is not installed' {
+        Mock get_config { 'enforce' }
+        Invoke-ProvenanceCheck 'app' 'main' 'https://example.org/a.zip' 'C:\a.zip' 'abc' | Should-BeFalse
+        Should-Invoke -CommandName error -Times 1 -Exactly
+    }
+
+    It 'goes on under warn when the command is not installed, and says so once' {
+        Mock get_config { 'warn' }
+        Invoke-ProvenanceCheck 'app' 'main' 'https://example.org/a.zip' 'C:\a.zip' 'abc' | Should-BeTrue
+        Invoke-ProvenanceCheck 'app' 'main' 'https://example.org/b.zip' 'C:\b.zip' 'def' | Should-BeTrue
+        Should-Invoke -CommandName warn -Times 1 -Exactly
+    }
+}

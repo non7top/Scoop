@@ -46,6 +46,9 @@ function Invoke-ScoopDownload ($app, $version, $manifest, $bucket, $architecture
                     error $(new_issue_msg $app $bucket 'hash check failed')
                     return $null
                 }
+                if (!(Invoke-ProvenanceCheck $app $bucket $url "$dir\$fname" $manifest_hash)) {
+                    return $null
+                }
             }
         }
     }
@@ -533,6 +536,9 @@ function Invoke-CachedAria2Download ($app, $version, $manifest, $architecture, $
                 error $(new_issue_msg $app $bucket 'hash check failed')
                 return $false
             }
+            if (!(Invoke-ProvenanceCheck $app $bucket $url $data.$url.source $manifest_hash)) {
+                return $false
+            }
         }
 
         # copy or move file to target location
@@ -825,6 +831,34 @@ function hash_for_url($manifest, $url, $arch) {
     if ($index -eq -1) { abort "Couldn't find hash in manifest for '$url'." }
 
     @($hashes)[$index]
+}
+
+function Invoke-ProvenanceCheck($app, $bucket, $url, $file, $hash) {
+    # Optional check of which GitHub repository built a download, run right after the hash check.
+    # It is done by the external 'scoop provenance' command; returns $false when the install must stop.
+    $policy = get_config PROVENANCE 'off'
+    if ($policy -notin 'warn', 'enforce') { return $true }
+
+    $cmd = "$PSScriptRoot\..\libexec\scoop-provenance.ps1"
+    if (!(Test-Path $cmd)) { $cmd = "$scoopdir\shims\scoop-provenance.ps1" }
+    if (!(Test-Path $cmd)) {
+        if ($policy -eq 'enforce') {
+            error "'provenance' is set to 'enforce', but the 'scoop provenance' command is not installed."
+            return $false
+        }
+        if (!$script:provenanceMissingWarned) {
+            warn "'provenance' is set to 'warn', but the 'scoop provenance' command is not installed, so downloads are not checked."
+            $script:provenanceMissingWarned = $true
+        }
+        return $true
+    }
+
+    & $cmd check-file $file --url $url --sha256 $hash --policy $policy
+    if ($LASTEXITCODE -eq 2) {
+        error "The provenance check of $(show_app $app $bucket) failed ($url)."
+        return $false
+    }
+    return $true
 }
 
 function check_hash($file, $hash, $app_name) {
